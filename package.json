@@ -18,6 +18,7 @@
   },
   "scripts": {
     "build": "nuxt build",
+    "build:bun-aot": "nuxt build --preset=bun && bun build --compile --aot .output/server/index.mjs --outfile dist/orca-web",
     "dev": "nuxt dev",
     "dev:mock": "node scripts/dev-mock.mjs",
     "generate": "nuxt generate",

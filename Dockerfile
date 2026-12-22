@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
-# Multi-stage production image for orca-web.
-# The app is a browser-only client — the container serves static assets and
-# a thin Node server; pairing credentials never transit it.
+# Multi-stage production image for orca-web (Static Nginx runtime).
+# The app is a browser-only client served via nginx (~8 MB RAM vs ~85 MB Node).
 
 # ---- build stage ---------------------------------------------------------
 FROM node:22-alpine AS build
@@ -16,27 +15,14 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN pnpm build
+RUN pnpm generate
 
 # ---- runtime stage -------------------------------------------------------
-FROM node:22-alpine AS runtime
-WORKDIR /app
+FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
 
-# dumb-init for clean signal handling (Nuxt listens for SIGTERM).
-RUN apk add --no-cache dumb-init
-
-ENV NODE_ENV=production \
-    # Nuxt 4 serves on PORT/HOST; HOST=0.0.0.0 is required inside containers.
-    NITRO_HOST=0.0.0.0 \
-    NITRO_PORT=3000 \
-    NUXI_TLS=0
-
-COPY --from=build /app/.output ./.output
-
-# Non-root user (node exists in the official image).
-USER node
+COPY --from=build /app/.output/public /usr/share/nginx/html
+COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 3000
 
-# Nuxt's built output runs with `node .output/server/index.mjs`.
-CMD ["dumb-init", "node", ".output/server/index.mjs"]
+CMD ["nginx", "-g", "daemon off;"]
